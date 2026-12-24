@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f6b5c">
+<title>Money passbook</title>
+<meta name="claude:search" content="A personal finance tracker in rupees. Add income and expenses, set a monthly budget, and see the balance and spending by category. Styled like a bank passbook; also a simple expense or budget tracker.">
+<style>
+:root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#14302b;--mute:#557069;--line:#c5d6d0;--accent:#0f6b5c;--on:#fff;--bad:#b3261e;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0e1917;--card:#152421;--ink:#e3efeb;--mute:#93aca5;--line:#2c433e;--accent:#5cc4ad;--on:#06231d;--bad:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0e1917;--card:#152421;--ink:#e3efeb;--mute:#93aca5;--line:#2c433e;--accent:#5cc4ad;--on:#06231d;--bad:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:20px 16px}
+h1,h2{font-family:Georgia,serif;margin:0 0 8px}h2{font-size:1.15rem;margin-top:24px}
+.big{font:2.4rem Georgia,serif;font-variant-numeric:tabular-nums}
+.mute{color:var(--mute)}.bad{color:var(--bad)}
+form,.row{display:flex;flex-wrap:wrap;gap:8px}
+input,select,button{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);flex:1 1 130px;min-width:0}
+button{background:var(--accent);color:var(--on);border:0;cursor:pointer}
+.del{flex:0;background:none;color:var(--mute);padding:0 6px}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border-radius:6px}
+li{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line)}
+li span:first-child{flex:1}
+progress{width:100%;accent-color:var(--accent)}
+</style></head><body><main>
+<h1>Money passbook</h1>
+<div class="row"><input type="month" id="month" aria-label="Month"></div>
+<p class="big" id="bal"></p>
+<p class="mute" id="sum"></p>
+<label>Monthly budget (₹) <input type="number" id="budget" min="0"></label>
+<progress id="bar" max="1" value="0"></progress><div id="left"></div>
+<h2>Add entry</h2>
+<form id="f">
+<select id="type" aria-label="Type"><option value="out">Expense</option><option value="in">Income</option></select>
+<input id="amt" type="number" min="0.01" step="0.01" placeholder="Amount ₹" required aria-label="Amount">
+<select id="cat" aria-label="Category"><option>Food</option><option>Travel</option><option>Rent</option><option>Bills</option><option>Study</option><option>Shopping</option><option>Health</option><option>Salary</option><option>Other</option></select>
+<input id="note" placeholder="Note" aria-label="Note">
+<input id="date" type="date" required aria-label="Date">
+<button>Add entry</button>
+</form>
+<h2>Spending by category</h2><ul id="cats"></ul>
+<h2>Entries</h2><ul id="list"></ul>
+<h2>Backup</h2><div class="row"><button id="backup">Download backup</button><label>Restore from file <input type="file" id="restore" accept=".json"></label></div>
+</main><script>
+const $=id=>document.getElementById(id);
+let d={items:[],budget:0};
+try{d=JSON.parse(localStorage.getItem('passbook'))||d}catch(e){}
+const save=()=>{try{localStorage.setItem('passbook',JSON.stringify(d))}catch(e){}};
+const rs=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const now=new Date(),today=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('date').value=today;$('month').value=today.slice(0,7);$('budget').value=d.budget||'';
+function li(ul,left,right){const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=left;b.textContent=right;l.append(a,b);ul.append(l);return l}
+function draw(){
+ const rows=d.items.filter(x=>x.date.startsWith($('month').value)).sort((a,b)=>b.date.localeCompare(a.date));
+ let inn=0,out=0;const c={};
+ rows.forEach(x=>{if(x.type==='in')inn+=x.amt;else{out+=x.amt;c[x.cat]=(c[x.cat]||0)+x.amt}});
+ $('bal').textContent=rs(inn-out);$('bal').className='big'+(inn<out?' bad':'');
+ $('sum').textContent='Income '+rs(inn)+', spent '+rs(out);
+ $('bar').value=d.budget?Math.min(out/d.budget,1):0;
+ $('left').textContent=d.budget?(out>d.budget?'Over budget by '+rs(out-d.budget):rs(d.budget-out)+' left to spend'):'Set a budget to see what’s left.';
+ $('left').className=d.budget&&out>d.budget?'bad':'mute';
+ $('cats').textContent='';$('list').textContent='';
+ Object.entries(c).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>li($('cats'),k,rs(v)));
+ rows.forEach(x=>{const l=li($('list'),x.date.slice(8)+'  '+x.cat+(x.note?', '+x.note:''),(x.type==='in'?'+':'−')+rs(x.amt)),b=document.createElement('button');
+  b.className='del';b.textContent='✕';b.setAttribute('aria-label','Delete entry');b.onclick=()=>{d.items=d.items.filter(y=>y!==x);save();draw()};l.append(b)});
+ if(!rows.length)li($('list'),'No entries this month. Add your first one above.','');
+}
+$('f').onsubmit=e=>{e.preventDefault();d.items.push({type:$('type').value,amt:+$('amt').value,cat:$('cat').value,note:$('note').value,date:$('date').value});save();$('month').value=$('date').value.slice(0,7);$('amt').value=$('note').value='';draw()};
+$('budget').oninput=()=>{d.budget=+$('budget').value;save();draw()};
+$('month').onchange=draw;draw();
+$('backup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='passbook-backup-'+today+'.json';a.click()};
+$('restore').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!Array.isArray(n.items))throw 0;d=n;save();$('budget').value=d.budget||'';draw();$('left').textContent='Backup restored.'}catch(x){$('left').textContent='That file is not a passbook backup.'}e.target.value=''};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
